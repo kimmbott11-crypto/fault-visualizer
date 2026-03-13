@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>22.9kV 1선 단선 고장 시뮬레이터</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #0d1117;
+      color: #e6edf3;
+      font-family: 'Segoe UI', sans-serif;
+      min-height: 100vh;
+    }
+    header {
+      background: linear-gradient(135deg, #1a2332, #0d2137);
+      border-bottom: 2px solid #ff7b00;
+      padding: 18px 32px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    header h1 { font-size: 1.4rem; color: #ff7b00; letter-spacing: 1px; }
+    header .subtitle { font-size: 0.85rem; color: #8b949e; margin-top: 4px; }
+    .hello-banner {
+      background: linear-gradient(135deg, #0a3d6b, #0d2137);
+      border: 1px solid #1f6feb;
+      border-radius: 8px;
+      padding: 12px 24px;
+      font-size: 1.6rem;
+      font-weight: bold;
+      color: #58a6ff;
+      text-align: center;
+      margin: 20px 32px 0;
+      letter-spacing: 2px;
+    }
+    .controls {
+      display: flex;
+      gap: 16px;
+      padding: 16px 32px;
+      flex-wrap: wrap;
+      align-items: center;
+      background: #161b22;
+      border-bottom: 1px solid #30363d;
+    }
+    .ctrl-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .ctrl-group label { font-size: 0.85rem; color: #8b949e; }
+    select, button {
+      background: #21262d;
+      border: 1px solid #30363d;
+      color: #e6edf3;
+      padding: 6px 14px;
+      border-radius: 6px;
+      font-size: 0.9rem;
+      cursor: pointer;
+    }
+    select:focus, button:focus { outline: none; border-color: #58a6ff; }
+    button.fault-btn {
+      background: #da3633;
+      border-color: #f85149;
+      font-weight: bold;
+      transition: background 0.2s;
+    }
+    button.fault-btn:hover { background: #b91c1c; }
+    button.normal-btn {
+      background: #238636;
+      border-color: #3fb950;
+      font-weight: bold;
+    }
+    button.normal-btn:hover { background: #1a6b2a; }
+    .badge {
+      display: inline-block;
+      padding: 4px 12px;
+      border-radius: 20px;
+      font-size: 0.8rem;
+      font-weight: bold;
+      letter-spacing: 1px;
+    }
+    .badge.normal { background: #0d4429; color: #3fb950; border: 1px solid #3fb950; }
+    .badge.fault  { background: #490202; color: #f85149; border: 1px solid #f85149; animation: blink 1s step-end infinite; }
+    @keyframes blink { 50% { opacity: 0.4; } }
+
+    .main-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+      padding: 20px 32px;
+    }
+    @media (max-width: 900px) { .main-grid { grid-template-columns: 1fr; } .hello-banner, .controls { padding: 12px 16px; } .main-grid { padding: 12px 16px; } }
+
+    .card {
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    .card-title {
+      background: #1f2937;
+      padding: 10px 18px;
+      font-size: 0.9rem;
+      font-weight: bold;
+      color: #79c0ff;
+      border-bottom: 1px solid #30363d;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .card-body { padding: 16px; }
+    canvas { display: block; width: 100%; }
+
+    .phasor-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.82rem;
+      margin-top: 10px;
+    }
+    .phasor-table th {
+      background: #1f2937;
+      color: #58a6ff;
+      padding: 6px 10px;
+      text-align: center;
+      border: 1px solid #30363d;
+    }
+    .phasor-table td {
+      padding: 6px 10px;
+      text-align: center;
+      border: 1px solid #30363d;
+      font-family: monospace;
+    }
+    .pa { color: #f97316; }
+    .pb { color: #22d3ee; }
+    .pc { color: #a78bfa; }
+    .highlight { background: #3d0000; color: #f85149; }
+
+    .info-box {
+      background: #0d2137;
+      border: 1px solid #1f6feb;
+      border-radius: 6px;
+      padding: 10px 14px;
+      font-size: 0.82rem;
+      color: #8b949e;
+      margin-top: 12px;
+      line-height: 1.7;
+    }
+    .info-box strong { color: #58a6ff; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>⚡ 22.9kV 3상 1선 단선 고장 시뮬레이터</h1>
+    <div class="subtitle">특고압 배전계통 · 계기용변성기(PT) 13200/110 YY · 벡터도 분석</div>
+  </div>
+  <div id="statusBadge" class="badge normal">● 정 상</div>
+</header>
+
+<div class="hello-banner">Hello 용덕 World 👋</div>
+
+<div class="controls">
+  <div class="ctrl-group">
+    <label>특고측 결선</label>
+    <select id="hvConn">
+      <option value="Y">Y (성형) 결선</option>
+      <option value="D">Δ (델타) 결선</option>
+    </select>
+  </div>
+  <div class="ctrl-group">
+    <label>단선 상</label>
+    <select id="faultPhase">
+      <option value="A">A상 단선</option>
+      <option value="B">B상 단선</option>
+      <option value="C">C상 단선</option>
+    </select>
+  </div>
+  <div class="ctrl-group">
+    <label>중성점 접지</label>
+    <select id="neutralGnd">
+      <option value="grounded">접지 (Grounded)</option>
+      <option value="ungrounded">비접지 (Ungrounded)</option>
+    </select>
+  </div>
+  <button class="fault-btn" onclick="setFault(true)">⚡ 단선 고장 발생</button>
+  <button class="normal-btn" onclick="setFault(false)">✓ 정상 복귀</button>
+</div>
+
+<div class="main-grid">
+  <!-- 단선도 -->
+  <div class="card">
+    <div class="card-title">📐 계통 단선도 (22.9kV)</div>
+    <div class="card-body">
+      <canvas id="sldCanvas" height="300"></canvas>
+      <div class="info-box">
+        <strong>계통 정보</strong><br>
+        선간전압: 22.9 kV (고정) | PT비: 13200/110 = <strong>120:1</strong><br>
+        결선: PT 1차 Y(13,200V) → PT 2차 Y(110V)<br>
+        2차 선간전압: 110 × √3 ≈ <strong>190.5 V</strong>
+      </div>
+    </div>
+  </div>
+
+  <!-- 벡터도 (1차측) -->
+  <div class="card">
+    <div class="card-title">🔵 벡터도 — PT 1차 (고압측, kV)</div>
+    <div class="card-body">
+      <canvas id="phasorHV" height="280"></canvas>
+    </div>
+  </div>
+
+  <!-- 벡터도 (2차측) -->
+  <div class="card">
+    <div class="card-title">🟢 벡터도 — PT 2차 (저압측, V)</div>
+    <div class="card-body">
+      <canvas id="phasorLV" height="280"></canvas>
+    </div>
+  </div>
+
+  <!-- 전압 테이블 -->
+  <div class="card">
+    <div class="card-title">📊 전압 측정값 비교</div>
+    <div class="card-body">
+      <table class="phasor-table" id="voltTable">
+        <thead>
+          <tr>
+            <th>항목</th>
+            <th class="pa">A상</th>
+            <th class="pb">B상</th>
+            <th class="pc">C상</th>
+          </tr>
+        </thead>
+        <tbody id="voltTableBody"></tbody>
+      </table>
+      <div class="info-box" id="faultInfo">고장 없음 — 정상 운전 상태입니다.</div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ─── 상수 ──────────────────────────────────────────────
+const VLL = 22900;          // 선간전압 (V)
+const VPH_Y = VLL / Math.sqrt(3); // Y 상전압 ≈ 13220 V
+const PT_RATIO = 13200 / 110;     // 120
+const RAD = Math.PI / 180;
+
+let isFault = false;
+let faultPhase = 'A';
+let hvConn = 'Y';
+let neutralGnd = 'grounded';
+
+// ─── 이벤트 ───────────────────────────────────────────
+document.getElementById('faultPhase').addEventListener('change', e => { faultPhase = e.target.value; render(); });
+document.getElementById('hvConn').addEventListener('change', e => { hvConn = e.target.value; render(); });
+document.getElementById('neutralGnd').addEventListener('change', e => { neutralGnd = e.target.value; render(); });
+
+function setFault(v) { isFault = v; render(); }
+
+// ─── 전압 계산 ────────────────────────────────────────
+function computeVoltages() {
+  // 정상 상전압 (복소수)
+  const toRect = (mag, deg) => ({ re: mag * Math.cos(deg * RAD), im: mag * Math.sin(deg * RAD) });
+
+  const Vphase = hvConn === 'Y' ? VPH_Y : VLL; // Δ이면 상전압=선간전압
+
+  let Va = toRect(Vphase, 0);
+  let Vb = toRect(Vphase, -120);
+  let Vc = toRect(Vphase, 120);
+
+  // 정상 중성점 전압 = 0
+  let Vn = { re: 0, im: 0 };
+
+  if (isFault) {
+    if (hvConn === 'Y') {
+      // Y결선 단선: 해당 상 선전류 = 0
+      // 접지 유무에 따라 중성점 이동
+      if (neutralGnd === 'grounded') {
+        // 접지 Y: 단선 상 상전압이 0이 됨 (전압 공급 없음)
+        if (faultPhase === 'A') Va = { re: 0, im: 0 };
+        if (faultPhase === 'B') Vb = { re: 0, im: 0 };
+        if (faultPhase === 'C') Vc = { re: 0, im: 0 };
+      } else {
+        // 비접지 Y: 중성점이 이동 → 건전 2상에 과전압
+        // 단선 상의 선전류=0 → 건전 2상이 선간전압 분배
+        // 단선 = A: Vn' = Va (중성점이 A상 전위로 이동)
+        if (faultPhase === 'A') {
+          Vn = { ...Va };
+          Va = { re: 0, im: 0 }; // 단선 상 전압 = 0 (PT 연결 없음)
+          Vb = sub(Vb, Vn);      // B상 = Vb - Va → 선간전압
+          Vc = sub(Vc, Vn);      // C상 = Vc - Va → 선간전압
+        } else if (faultPhase === 'B') {
+          Vn = { ...Vb };
+          Vb = { re: 0, im: 0 };
+          Va = sub(Va, Vn);
+          Vc = sub(Vc, Vn);
+        } else {
+          Vn = { ...Vc };
+          Vc = { re: 0, im: 0 };
+          Va = sub(Va, Vn);
+          Vb = sub(Vb, Vn);
+        }
+      }
+    } else {
+      // Δ결선: 단선 상의 한 변이 열림
+      // Δ 단선: 나머지 두 상으로 3상 전압 공급은 유지되나
+      // 해당 상 전류 경로 단절 → 해당 PT 1차 전압 = 나머지 두 벡터 합으로 나타남
+      // 간략 모델: 단선 상 전압이 0으로 표시
+      if (faultPhase === 'A') Va = { re: 0, im: 0 };
+      if (faultPhase === 'B') Vb = { re: 0, im: 0 };
+      if (faultPhase === 'C') Vc = { re: 0, im: 0 };
+    }
+  }
+
+  // PT 2차 전압 (÷ 120)
+  const ratio = PT_RATIO;
+  const Va2 = scale(Va, 1 / ratio);
+  const Vb2 = scale(Vb, 1 / ratio);
+  const Vc2 = scale(Vc, 1 / ratio);
+
+  return { hv: { A: Va, B: Vb, C: Vc }, lv: { A: Va2, B: Vb2, C: Vc2 } };
+}
+
+function sub(a, b) { return { re: a.re - b.re, im: a.im - b.im }; }
+function scale(v, k) { return { re: v.re * k, im: v.im * k }; }
+function mag(v) { return Math.sqrt(v.re * v.re + v.im * v.im); }
+function ang(v) { return Math.atan2(v.im, v.re) / RAD; }
+
+// ─── 단선도 캔버스 ────────────────────────────────────
+function drawSLD(ctx, w, h) {
+  ctx.clearRect(0, 0, w, h);
+  const bg = ctx.createLinearGradient(0, 0, w, h);
+  bg.addColorStop(0, '#0d1117'); bg.addColorStop(1, '#0d2137');
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
+
+  const colors = { A: '#f97316', B: '#22d3ee', C: '#a78bfa' };
+  const phases = ['A', 'B', 'C'];
+  const yPos = { A: h * 0.28, B: h * 0.50, C: h * 0.72 };
+  const x0 = 30, xBus = 100, xFault = w * 0.44, xPT = w * 0.66, xEnd = w - 30;
+
+  // Source bus bar
+  ctx.strokeStyle = '#58a6ff';
+  ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(xBus, h * 0.18); ctx.lineTo(xBus, h * 0.82); ctx.stroke();
+
+  // Source symbol
+  ctx.strokeStyle = '#58a6ff'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(xBus - 18, h * 0.5, 14, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = '#58a6ff'; ctx.font = '11px monospace'; ctx.textAlign = 'center';
+  ctx.fillText('G', xBus - 18, h * 0.5 + 4);
+
+  // Label
+  ctx.fillStyle = '#8b949e'; ctx.font = '11px sans-serif'; ctx.textAlign = 'left';
+  ctx.fillText('22.9kV', xBus + 5, h * 0.12);
+
+  phases.forEach(ph => {
+    const y = yPos[ph];
+    const col = colors[ph];
+    const isOpen = isFault && faultPhase === ph;
+
+    // Line from bus to fault point
+    ctx.strokeStyle = col; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.moveTo(xBus, y); ctx.lineTo(isOpen ? xFault - 5 : xFault, y); ctx.stroke();
+
+    if (isOpen) {
+      // Gap symbol
+      ctx.strokeStyle = '#f85149'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(xFault - 5, y); ctx.lineTo(xFault - 14, y - 10); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(xFault + 5, y); ctx.lineTo(xFault + 5, y); ctx.stroke();
+      // X mark
+      ctx.strokeStyle = '#f85149'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(xFault - 8, y - 8); ctx.lineTo(xFault + 8, y + 8); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(xFault + 8, y - 8); ctx.lineTo(xFault - 8, y + 8); ctx.stroke();
+
+      ctx.fillStyle = '#f85149'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('단선', xFault, y - 14);
+    }
+
+    // Line after fault to PT
+    if (!isOpen) {
+      ctx.strokeStyle = col; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.moveTo(xFault, y); ctx.lineTo(xPT, y); ctx.stroke();
+    } else if (neutralGnd === 'grounded') {
+      ctx.strokeStyle = '#f85149'; ctx.lineWidth = 1; ctx.setLineDash([4, 4]);
+      ctx.beginPath(); ctx.moveTo(xFault + 12, y); ctx.lineTo(xPT, y); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // PT symbol (rectangle)
+    ctx.strokeStyle = col; ctx.lineWidth = 1.5;
+    ctx.strokeRect(xPT - 2, y - 14, 22, 28);
+    ctx.fillStyle = '#1a2332';
+    ctx.fillRect(xPT - 1, y - 13, 20, 26);
+    ctx.fillStyle = col; ctx.font = '9px monospace'; ctx.textAlign = 'center';
+    ctx.fillText('PT', xPT + 9, y + 4);
+
+    // Secondary line
+    const col2 = isOpen ? '#555' : col;
+    ctx.strokeStyle = col2; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(xPT + 22, y); ctx.lineTo(xEnd, y); ctx.stroke();
+
+    // Phase label
+    ctx.fillStyle = col; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'left';
+    ctx.fillText(ph + '상', x0, y + 4);
+  });
+
+  // PT ratio label
+  ctx.fillStyle = '#8b949e'; ctx.font = '10px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText('13200/110', xPT + 9, yPos.C + 30);
+  ctx.fillText('YY결선', xPT + 9, yPos.C + 42);
+
+  // Neutral point (Y connection)
+  if (hvConn === 'Y') {
+    const xN = xBus + (xFault - xBus) * 0.45;
+    ctx.strokeStyle = '#58a6ff'; ctx.lineWidth = 1.5;
+    [yPos.A, yPos.B, yPos.C].forEach(y => {
+      ctx.beginPath(); ctx.moveTo(xN, y); ctx.lineTo(xN, h * 0.5 + 20); ctx.stroke();
+    });
+    if (neutralGnd === 'grounded') {
+      ctx.strokeStyle = '#3fb950'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(xN, h * 0.5 + 20); ctx.lineTo(xN, h * 0.5 + 36); ctx.stroke();
+      for (let i = 0; i < 3; i++) {
+        const len = 14 - i * 4;
+        ctx.beginPath(); ctx.moveTo(xN - len / 2, h * 0.5 + 38 + i * 5); ctx.lineTo(xN + len / 2, h * 0.5 + 38 + i * 5); ctx.stroke();
+      }
+    } else {
+      ctx.fillStyle = '#8b949e'; ctx.font = '9px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('비접지', xN, h * 0.5 + 48);
+    }
+    ctx.fillStyle = '#58a6ff'; ctx.font = '9px sans-serif';
+    ctx.fillText('N', xN - 10, h * 0.5 + 24);
+  }
+
+  // Connection label top-right
+  ctx.fillStyle = '#ff7b00'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'right';
+  ctx.fillText(hvConn === 'Y' ? 'Y결선 (성형)' : 'Δ결선 (델타)', xEnd, 20);
+}
+
+// ─── 벡터도 ───────────────────────────────────────────
+function drawPhasor(canvasId, voltages, label, scaleMax) {
+  const canvas = document.getElementById(canvasId);
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width, h = canvas.height;
+  ctx.clearRect(0, 0, w, h);
+
+  const bg = ctx.createLinearGradient(0, 0, 0, h);
+  bg.addColorStop(0, '#0d1117'); bg.addColorStop(1, '#111827');
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
+
+  const cx = w * 0.42, cy = h * 0.5;
+  const radius = Math.min(cx, cy) * 0.82;
+
+  // Grid circles
+  [0.33, 0.66, 1.0].forEach(r => {
+    ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(cx, cy, radius * r, 0, Math.PI * 2); ctx.stroke();
+  });
+
+  // Axes
+  ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(cx - radius - 10, cy); ctx.lineTo(cx + radius + 10, cy); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(cx, cy - radius - 10); ctx.lineTo(cx, cy + radius + 10); ctx.stroke();
+
+  // Reference label
+  ctx.fillStyle = 'rgba(255,255,255,0.3)'; ctx.font = '10px monospace'; ctx.textAlign = 'left';
+  ctx.fillText('Re', cx + radius + 2, cy - 3);
+  ctx.fillText('Im', cx + 3, cy - radius - 4);
+
+  const colors = { A: '#f97316', B: '#22d3ee', C: '#a78bfa' };
+  const phases = ['A', 'B', 'C'];
+
+  phases.forEach(ph => {
+    const v = voltages[ph];
+    const m = mag(v);
+    const col = colors[ph];
+    const isOpen = isFault && faultPhase === ph;
+
+    if (m < 1e-3) {
+      // Zero vector
+      ctx.fillStyle = '#f85149'; ctx.font = '11px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('0', cx, cy - 8 - (ph === 'A' ? 0 : ph === 'B' ? 12 : 24));
+      return;
+    }
+
+    const scale = radius / scaleMax;
+    const vx = v.re * scale;
+    const vy = -v.im * scale; // canvas Y is inverted
+
+    // Arrow
+    ctx.strokeStyle = col; ctx.lineWidth = isOpen ? 1.5 : 2.5;
+    ctx.globalAlpha = isOpen ? 0.4 : 1.0;
+    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + vx, cy + vy); ctx.stroke();
+
+    // Arrowhead
+    const angle = Math.atan2(vy, vx);
+    const alen = 10;
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.moveTo(cx + vx, cy + vy);
+    ctx.lineTo(cx + vx - alen * Math.cos(angle - 0.35), cy + vy - alen * Math.sin(angle - 0.35));
+    ctx.lineTo(cx + vx - alen * Math.cos(angle + 0.35), cy + vy - alen * Math.sin(angle + 0.35));
+    ctx.closePath(); ctx.fill();
+    ctx.globalAlpha = 1.0;
+
+    // Label
+    const lx = cx + vx * 1.12;
+    const ly = cy + vy * 1.12;
+    ctx.fillStyle = col; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(`V${ph}`, lx, ly);
+    ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.font = '10px monospace';
+    ctx.fillText(`${(m / 1000).toFixed(2)}kV`, lx, ly + 13);
+  });
+
+  // Title
+  ctx.fillStyle = '#8b949e'; ctx.font = '11px sans-serif'; ctx.textAlign = 'left';
+  ctx.fillText(label, 8, 18);
+}
+
+// ─── 전압 테이블 ─────────────────────────────────────
+function updateTable(data) {
+  const tbody = document.getElementById('voltTableBody');
+  const { hv, lv } = data;
+
+  const fmt = (v, unit = 'kV') => {
+    const m = mag(v);
+    const a = ang(v);
+    if (unit === 'kV') return `${(m / 1000).toFixed(3)} kV\n∠${a.toFixed(1)}°`;
+    return `${m.toFixed(2)} V\n∠${a.toFixed(1)}°`;
+  };
+
+  const isFaultPh = ph => isFault && faultPhase === ph;
+
+  tbody.innerHTML = `
+    <tr>
+      <td>HV 상전압</td>
+      <td class="${isFaultPh('A') ? 'highlight' : 'pa'}" style="white-space:pre">${fmt(hv.A)}</td>
+      <td class="${isFaultPh('B') ? 'highlight' : 'pb'}" style="white-space:pre">${fmt(hv.B)}</td>
+      <td class="${isFaultPh('C') ? 'highlight' : 'pc'}" style="white-space:pre">${fmt(hv.C)}</td>
+    </tr>
+    <tr>
+      <td>LV 상전압</td>
+      <td class="${isFaultPh('A') ? 'highlight' : 'pa'}" style="white-space:pre">${fmt(lv.A, 'V')}</td>
+      <td class="${isFaultPh('B') ? 'highlight' : 'pb'}" style="white-space:pre">${fmt(lv.B, 'V')}</td>
+      <td class="${isFaultPh('C') ? 'highlight' : 'pc'}" style="white-space:pre">${fmt(lv.C, 'V')}</td>
+    </tr>
+    <tr>
+      <td>HV 크기</td>
+      <td class="${isFaultPh('A') ? 'highlight' : 'pa'}">${(mag(hv.A) / 1000).toFixed(3)} kV</td>
+      <td class="${isFaultPh('B') ? 'highlight' : 'pb'}">${(mag(hv.B) / 1000).toFixed(3)} kV</td>
+      <td class="${isFaultPh('C') ? 'highlight' : 'pc'}">${(mag(hv.C) / 1000).toFixed(3)} kV</td>
+    </tr>
+  `;
+
+  // Fault info text
+  const info = document.getElementById('faultInfo');
+  if (!isFault) {
+    info.innerHTML = '고장 없음 — 정상 운전 상태입니다.<br>선간전압: <strong>22.9 kV</strong> / PT 2차 선간전압: <strong>190.5 V</strong>';
+  } else {
+    const ovV = hvConn === 'Y' && neutralGnd === 'ungrounded'
+      ? `건전 2상 과전압: <strong>${(VLL / 1000).toFixed(2)} kV</strong> (정격대비 ${(100 * Math.sqrt(3)).toFixed(0)}%)`
+      : '단선 상 전압 = 0 V';
+    info.innerHTML = `⚠️ <strong>${faultPhase}상 1선 단선 고장 발생</strong><br>${ovV}<br>PT 2차에서 불평형 전압 검출됨.`;
+  }
+}
+
+// ─── 렌더 루프 ────────────────────────────────────────
+function resizeCanvases() {
+  ['sldCanvas', 'phasorHV', 'phasorLV'].forEach(id => {
+    const c = document.getElementById(id);
+    const w = c.parentElement.clientWidth - 32;
+    c.width = w;
+  });
+}
+
+function render() {
+  resizeCanvases();
+  const badge = document.getElementById('statusBadge');
+  if (isFault) {
+    badge.className = 'badge fault';
+    badge.textContent = `● ${faultPhase}상 단선`;
+  } else {
+    badge.className = 'badge normal';
+    badge.textContent = '● 정 상';
+  }
+
+  const sld = document.getElementById('sldCanvas');
+  drawSLD(sld.getContext('2d'), sld.width, sld.height);
+
+  const data = computeVoltages();
+
+  // Scale: ungrounded fault can reach VLL
+  const hvScale = hvConn === 'Y' ? VPH_Y * (isFault && neutralGnd === 'ungrounded' ? 1.8 : 1.2) : VLL * 1.2;
+  drawPhasor('phasorHV', data.hv, `PT 1차 (${hvConn}결선, ${(hvScale / 1000).toFixed(1)}kV scale)`, hvScale);
+
+  const lvScale = (hvScale / PT_RATIO);
+  drawPhasor('phasorLV', data.lv, `PT 2차 (Y결선, ${lvScale.toFixed(0)}V scale)`, lvScale);
+
+  updateTable(data);
+}
+
+window.addEventListener('resize', render);
+render();
+</script>
+</body>
+</html>
