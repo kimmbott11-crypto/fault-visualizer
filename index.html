@@ -432,20 +432,22 @@ function computeVoltages() {
         if (faultPhase === 'B') Vb = { re: 0, im: 0 };
         if (faultPhase === 'C') Vc = { re: 0, im: 0 };
       } else {
-        // 비접지 Y: 중성점이 단선 상 전위로 이동
-        // 건전 2상은 해당 선간전압을 부담
+        // 비접지 Y + 고임피던스 부하(VT): 중성점 이동
+        // 경계조건: Ia=0 (단선), In=0 (비접지) → Vn = (건전2상 합) / 2
+        // 수식: Vn = (Vb+Vc)/2 = -Va/2 (3상 평형이면 Va+Vb+Vc=0)
+        // 건전 2상 전압 = V_source - Vn ≈ VLL/2 × √3 ≈ 11.4kV (정격의 0.866배)
         if (faultPhase === 'A') {
-          Vn = { ...Va };
-          Va = { re: 0, im: 0 };
-          Vb = sub(Vb, Vn);  // Vb - Va = Vba (선간전압)
-          Vc = sub(Vc, Vn);  // Vc - Va = Vca (선간전압)
+          Vn = scale(add(Vb, Vc), 0.5);   // Vn = (Vb+Vc)/2
+          Va = { re: 0, im: 0 };           // 단선 상 VT 1차: 전원 분리 → 0V
+          Vb = sub(Vb, Vn);               // Vb_VT = Vb_src - Vn
+          Vc = sub(Vc, Vn);               // Vc_VT = Vc_src - Vn
         } else if (faultPhase === 'B') {
-          Vn = { ...Vb };
+          Vn = scale(add(Va, Vc), 0.5);
           Vb = { re: 0, im: 0 };
           Va = sub(Va, Vn);
           Vc = sub(Vc, Vn);
         } else {
-          Vn = { ...Vc };
+          Vn = scale(add(Va, Vb), 0.5);
           Vc = { re: 0, im: 0 };
           Va = sub(Va, Vn);
           Vb = sub(Vb, Vn);
@@ -973,10 +975,13 @@ function updateTable(data) {
     const maxLV  = Math.max(mag(lv.A), mag(lv.B), mag(lv.C));
     const maxLVstr = `${maxLV.toFixed(1)} V`;
     const ovPct = (maxLV / 110 * 100).toFixed(0);
+    const ungNote = isUng
+      ? `⚡ 비접지: Vn 이동 = ${(mag(data.Vn)/1000).toFixed(2)}kV | 건전 2상 ≈ <strong>${(VLL/2/1000).toFixed(2)}kV</strong> (VLL/2, 정격×0.866배), LV ≈ ${(VLL/2/PT_R).toFixed(0)}V`
+      : '접지 계통: 단선 상 전압=0, 건전 2상 정격 유지';
     faultInfo.innerHTML = `⚠️ <span class="warn">${fph}상 1선 단선 고장 발생</span><br>
       단선 상 LV 전압: ${mag(lv[fph]).toFixed(1)} V |
       최대 LV 전압: <strong>${maxLVstr}</strong> (정격 대비 <strong>${ovPct}%</strong>)<br>
-      ${isUng ? `⚡ 비접지 계통: 건전 2상에 <strong>선간전압(22.9kV)</strong> 출현, LV측 과전압!` : '접지 계통: 단선 상 전압=0, 건전 2상 유지'}`;
+      ${ungNote}`;
     lvInfo.innerHTML = `<span class="warn">고장 중</span> — ${fph}상 2차: <strong>${mag(lv[fph]).toFixed(2)} V</strong>
       | 최대: <strong>${maxLVstr}</strong> (정격 110V 대비 ${ovPct}%)`;
     const v0str = `${(mag(seq.V0)/1000).toFixed(3)} kV`;
